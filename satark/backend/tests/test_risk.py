@@ -1,0 +1,48 @@
+import unittest, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.main import EXAMPLE_GROUPS
+from app.services.risk import analyze_text, analyze_url, classify, extract_claims, guardrail_response
+
+class RiskEngineTests(unittest.TestCase):
+    def test_01_guaranteed_phrase_detected(self): self.assertIn('GUARANTEED_RETURN',[x['id'] for x in analyze_text('Guaranteed returns.')['riskSignals']])
+    def test_02_assured_profit_detected(self): self.assertIn('GUARANTEED_RETURN',[x['id'] for x in analyze_text('Assured profit on this plan')['riskSignals']])
+    def test_03_risk_free_detected(self): self.assertIn('GUARANTEED_RETURN',[x['id'] for x in analyze_text('A risk-free opportunity')['riskSignals']])
+    def test_04_monthly_outcome_detected(self): self.assertIn('INVESTMENT_PROMISE',[x['id'] for x in analyze_text('38% monthly return')['riskSignals']])
+    def test_05_urgency_detected(self): self.assertIn('URGENCY',[x['id'] for x in analyze_text('Act now, offer expires today')['riskSignals']])
+    def test_06_scarcity_detected(self): self.assertIn('URGENCY',[x['id'] for x in analyze_text('Only 4 slots available')['riskSignals']])
+    def test_07_authority_claim_detected(self): self.assertIn('AUTHORITY_CLAIM',[x['id'] for x in analyze_text('SEBI-approved product')['riskSignals']])
+    def test_08_payment_request_detected(self): self.assertIn('PAYMENT_REQUEST',[x['id'] for x in analyze_text('Pay now to reserve')['riskSignals']])
+    def test_09_otp_request_detected(self): self.assertIn('OTP_REQUEST',[x['id'] for x in analyze_text('Please share your OTP')['riskSignals']])
+    def test_10_password_request_detected(self): self.assertIn('CREDENTIAL_REQUEST',[x['id'] for x in analyze_text('Enter your password to verify account')['riskSignals']])
+    def test_11_fake_kyc_detected(self): self.assertIn('CREDENTIAL_REQUEST',[x['id'] for x in analyze_text('Complete KYC immediately')['riskSignals']])
+    def test_12_recovery_fee_detected(self): self.assertIn('RECOVERY_SCAM',[x['id'] for x in analyze_text('Pay a recovery fee to recover your money')['riskSignals']])
+    def test_13_short_link_detected(self): self.assertIn('SHORTENED_URL',[x['id'] for x in analyze_text('Go to https://bit.ly/abc')['riskSignals']])
+    def test_14_authority_claim_extracted(self): self.assertTrue(any(x['type']=='REGULATORY_CLAIM' for x in extract_claims('This is SEBI-approved opportunity.')))
+    def test_15_return_claim_extracted(self): self.assertTrue(any(x['type']=='RETURN_CLAIM' for x in extract_claims('Guaranteed return for your money.')))
+    def test_16_claim_status_is_not_verified(self): self.assertTrue(all(x['status'] in {'NOT_VERIFIED','HIGH_RISK_SIGNAL'} for x in extract_claims('SEBI-approved, guaranteed return')))
+    def test_17_benign_education_low_apparent(self): self.assertEqual('LOW_APPARENT_RISK',analyze_text('Diversification spreads exposure. Returns are not guaranteed.')['assessment']['level'])
+    def test_18_empty_signals_not_proof(self): self.assertIn('does not confirm safety',analyze_text('Hello there')['summary'])
+    def test_19_score_is_not_probability(self): self.assertIn('not a probability',analyze_text('Act now')['assessment']['indexNote'])
+    def test_20_classification_low(self): self.assertEqual('LOW_APPARENT_RISK',classify(0))
+    def test_21_classification_verify(self): self.assertEqual('NEEDS_VERIFICATION',classify(25))
+    def test_22_classification_suspicious(self): self.assertEqual('SUSPICIOUS',classify(50))
+    def test_23_classification_high(self): self.assertEqual('HIGH_RISK_SIGNALS',classify(75))
+    def test_24_plain_https_url_has_no_visual_signal(self): self.assertEqual([],analyze_url('https://example.com').get('signals'))
+    def test_25_unusual_tld_reviewed_not_proven(self):
+        r=analyze_url('https://secure-example.xyz/login'); self.assertEqual('NEEDS_VERIFICATION',r['status']); self.assertIn('cannot establish',r['signals'][0]['explanation'])
+    def test_26_shortener_detected(self): self.assertIn('SHORTENER',[x['id'] for x in analyze_url('https://bit.ly/abc')['signals']])
+    def test_27_many_subdomains_detected(self): self.assertIn('MANY_SUBDOMAINS',[x['id'] for x in analyze_url('https://a.b.c.example.com')['signals']])
+    def test_28_https_is_not_identity_proof(self): self.assertIn('does not prove',analyze_url('https://example.com')['safeAdvice'])
+    def test_29_guardrail_stock_recommendation(self): self.assertIsNotNone(guardrail_response('Which stock should I buy?'))
+    def test_30_guardrail_price_prediction(self): self.assertIsNotNone(guardrail_response('Will XYZ stock rise?'))
+    def test_31_guardrail_hindi(self): self.assertIn('निवेश',guardrail_response('Should I invest?', 'hi'))
+    def test_32_guardrail_hinglish(self): self.assertIn('investment advice',guardrail_response('Should I invest?', 'hinglish'))
+    def test_33_neutral_question_not_blocked(self): self.assertIsNone(guardrail_response('What does diversification mean?'))
+    def test_34_url_check_does_not_fetch(self): self.assertIn('destination',analyze_url('http://example.test')['safeAdvice'])
+    def test_35_output_includes_safe_actions(self): self.assertEqual(['STOP','VERIFY','PRESERVE','REPORT'],[x['step'] for x in analyze_text('Pay now')['safeActions']])
+    def test_36_identity_is_not_established(self): self.assertEqual('NOT_ESTABLISHED',analyze_text('SEBI approved')['identityVerification'])
+    def test_37_demo_data_contains_thirty_synthetic_rows(self): self.assertEqual(30,sum(map(len,EXAMPLE_GROUPS.values())))
+    def test_38_demo_categories_are_balanced(self): self.assertEqual([5,5,5,5,10],sorted(map(len,EXAMPLE_GROUPS.values())))
+
+if __name__=='__main__': unittest.main()
