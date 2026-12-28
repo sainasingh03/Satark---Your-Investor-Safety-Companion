@@ -1,5 +1,6 @@
 <div align="center">
-# 🌸 SATARK
+    
+## 🌸 SATARK
 
 ### Your Investor Safety Companion
 
@@ -995,7 +996,7 @@ https://github.com/sainasingh03/Satark---Your-Investor-Safety-Companion
 ------------------------------------------------------------------------
 
 <div align="center">
-### 🌸 SATARK
+# 🌸 SATARK
 
 **Pause. Check. Verify. Protect.**
 
